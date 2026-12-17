@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ka">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CRUD დემო</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f6f4ef;
+      color: #1d2433;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    h1 {
+      margin-bottom: 4px;
+    }
+
+    .hint {
+      color: #5b6475;
+      margin-bottom: 20px;
+    }
+
+    .tabs,
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .tab {
+      padding: 8px 16px;
+      border: 2px solid #1d2433;
+      border-radius: 999px;
+      background: #fff;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .tab.active {
+      background: #1d2433;
+      color: #fff;
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    input,
+    textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border: 2px solid #1d2433;
+      border-radius: 8px;
+      font: inherit;
+      margin-bottom: 16px;
+      background: #fff;
+    }
+
+    textarea {
+      font-family: ui-monospace, monospace;
+      min-height: 110px;
+    }
+
+    .btn {
+      padding: 10px 16px;
+      border: 2px solid #1d2433;
+      border-radius: 8px;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn small {
+      font-weight: 400;
+      display: block;
+      font-size: .75rem;
+    }
+
+    .GET {
+      background: #2f9e44;
+    }
+
+    .POST {
+      background: #1c7ed6;
+    }
+
+    .PUT {
+      background: #f08c00;
+    }
+
+    .PATCH {
+      background: #7048e8;
+    }
+
+    .DELETE {
+      background: #e03131;
+    }
+
+    .btn:focus-visible,
+    .tab:focus-visible {
+      outline: 3px solid #2f54eb;
+      outline-offset: 2px;
+    }
+
+    #status {
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    #status.ok {
+      color: #2f9e44;
+    }
+
+    #status.err {
+      color: #e03131;
+    }
+
+    pre {
+      background: #1d2433;
+      color: #e8ecf5;
+      padding: 16px;
+      border-radius: 8px;
+      overflow-x: auto;
+      min-height: 120px;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>CRUD დემო</h1>
+  <p class="hint">აირჩიე რესურსი, საჭიროებისას ჩაწერე id და JSON, შემდეგ დააჭირე მეთოდის ღილაკს.</p>
+
+  <div class="tabs" id="tabs"></div>
+
+  <label for="id">id (GET ერთი, PUT, PATCH, DELETE)</label>
+  <input id="id" type="text" placeholder="ჩასვი _id (ან დააჭირე GET ყველა)" />
+
+  <label for="body">JSON body (POST, PUT, PATCH)</label>
+  <textarea id="body"></textarea>
+
+  <div class="buttons">
+    <button class="btn GET" data-m="GET" data-one="false">GET <small>ყველა</small></button>
+    <button class="btn GET" data-m="GET" data-one="true">GET <small>ერთი id-ით</small></button>
+    <button class="btn POST" data-m="POST">POST <small>დამატება</small></button>
+    <button class="btn PUT" data-m="PUT">PUT <small>სრული ცვლილება</small></button>
+    <button class="btn PATCH" data-m="PATCH">PATCH <small>ნაწილობრივი</small></button>
+    <button class="btn DELETE" data-m="DELETE">DELETE <small>წაშლა</small></button>
+  </div>
+
+  <div id="status">პასუხი აქ გამოჩნდება</div>
+  <pre id="out"></pre>
+
+  <script>
+    // თითოეული რესურსის სანიმუშო JSON
+    const RESOURCES = {
+      user: { name: "გიორგი", age: 25, city: "ბათუმი", profession: "Back-end დეველოპერი" },
+      projects: { title: "ბლოგი", tech: ["React", "Node"] },
+      contact: { email: "test@example.com", github: "https://github.com/test" },
+    };
+    let current = "projects";
+
+    const tabs = document.getElementById("tabs");
+    const body = document.getElementById("body");
+    const statusEl = document.getElementById("status");
+    const out = document.getElementById("out");
+
+    function selectTab(name) {
+      current = name;
+      document.getElementById("id").value = "";
+      body.value = JSON.stringify(RESOURCES[name], null, 2);
+      [...tabs.children].forEach((t) => t.classList.toggle("active", t.dataset.name === name));
+    }
+
+    Object.keys(RESOURCES).forEach((name) => {
+      const b = document.createElement("button");
+      b.className = "tab";
+      b.textContent = "/" + name;
+      b.dataset.name = name;
+      b.onclick = () => selectTab(name);
+      tabs.appendChild(b);
+    });
+    selectTab(current);
+
+    document.querySelectorAll(".btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const method = btn.dataset.m;
+        const needsId = btn.dataset.one === "true" || ["PUT", "PATCH", "DELETE"].includes(method);
+        const id = document.getElementById("id").value;
+        if (needsId && !id.trim()) {
+          statusEl.textContent = "ჯერ ჩაწერე id";
+          statusEl.className = "err";
+          out.textContent = "";
+          return;
+        }
+        const url = `/${current}${needsId ? "/" + encodeURIComponent(id.trim()) : ""}`;
+        const options = { method, headers: {} };
+
+        if (["POST", "PUT", "PATCH"].includes(method)) {
+          options.headers["Content-Type"] = "application/json";
+          options.body = body.value;
+        }
+
+        try {
+          const res = await fetch(url, options);
+          const data = await res.json();
+          statusEl.textContent = `${method} ${url} → ${res.status} ${res.statusText}`;
+          statusEl.className = res.ok ? "ok" : "err";
+          out.textContent = JSON.stringify(data, null, 2);
+
+          // ცარიელ id ველში ავტომატურად ჩაჯდება პირველი/ახალი ჩანაწერის _id
+          const idInput = document.getElementById("id");
+          const first = Array.isArray(data) ? data[0] : data;
+          if (res.ok && first?._id && (!idInput.value || method === "POST")) idInput.value = first._id;
+          if (res.ok && method === "DELETE") idInput.value = "";
+        } catch (e) {
+          statusEl.textContent = "შეცდომა: ვერ მოხერხდა მოთხოვნა (JSON სწორია? სერვერი ჩართულია?)";
+          statusEl.className = "err";
+          out.textContent = String(e);
+        }
+      };
+    });
+  </script>
+</body>
+
+</html>
